@@ -104,6 +104,13 @@ void N_geom_offset(void)
 {
     s32 x = (s16)cpu.r[R_EAX];
     rt_wrap_orig("N_geom_offset", NULL)();
+    if (x != 160) {
+        /* another centre: the motion tracker (43a008 projects its blips around
+           108h,0C0h, then sets A0h,78h back) - in the wide view its panel is at
+           the right edge, so its centre goes there too */
+        WR16(0x4ad614, (u16)(x + 2 * (s32)geom_off));
+        return;
+    }
     game_ofx = x;
     u32 keep = geom_off;
     geom_off = 0;
@@ -123,7 +130,7 @@ static u32 hr_frame_w = 320;
 u32 rt_nearz(u32 a)
 {
     s32 z = (s32)RD32(a);
-    if (!rt_game_var[2] || z >= NEARZ) return a;
+    if (!rt_game_var[2] || z >= NEARZ || getenv(ENV("NONEAR"))) return a;
     WR32(NEARZ_SLOT, NEARZ);
     return NEARZ_SLOT;
 }
@@ -462,9 +469,11 @@ static void N_pk_tile_impl(void)
     u32 pk = cpu.r[R_EAX], n = rt_hr_n, W = rt_hr_w;
     s32 x = (s16)RD16(pk + 0x0c), y = (s16)RD16(pk + 0x0e), w = (s16)RD16(pk + 0x10), h = (s16)RD16(pk + 0x12);
     u16 c = (u16)RD16(pk + 8);
-    if (x + w <= 0 || x >= 320 || y + h <= 0 || y >= 240) { RET(0); return; }
+    if (x + w <= 0 || x >= (s32)W || y + h <= 0 || y >= 240) { RET(0); return; }
     if (x <= 0 && x + w >= 320) { x = 0; w = (s32)W; }   /* across the whole screen: the whole wide frame */
-    else x += hud_shift_pk(pk);
+    else if (getenv(ENV("TILELOG"))) { static int k; if (k++ < 400) rt_log("tile %d,%d %dx%d W %u c %04x\n", x, y, w, h, W, c); }
+    /* else: a projected point (bullets, tracker blips - 44884c), already in the
+       wide view's coordinates: no HUD shift */
     if (x < 0) { w += x; x = 0; }
     if (y < 0) { h += y; y = 0; }
     if (x + w > (s32)W) w = (s32)W - x;
@@ -521,6 +530,11 @@ void N_hr_copy(void)
 /* presenter (video.c): the N x frame of the last copy, 15-bit x:1 r:5 g:5 b:5 */
 int hires_frame16(const u16 **pix, int *w, int *h)
 {
+    /* only while TRILOGY runs: the movie player (DUKDOS, started from the game)
+       draws its own 1x picture - the last N x frame of the game must not stay
+       on screen over it (black movies with sound at 2x and up) */
+    extern const char *rt_module;
+    if (_stricmp(rt_module, "TRILOGY")) { hr_ready = 0; return 0; }
     if (!hr_ready || (hr_shown_n < 2 && hr_shown_w == 320)) return 0;
     *pix = (const u16 *)(MEM + hr_shown_buf);
     *w = (int)(hr_shown_w * hr_shown_n);
@@ -548,12 +562,14 @@ static void N_pk_quad_impl(void)
    the current picture, so blending sees the right background), and every
    pixel it changed becomes an N x N block of the N x frame */
 #define HR_TMP 0x32000000u
+static int lr_wide;   /* lowres_call: the scratch frame is the whole wide view (lines) */
 static void lowres_call(const char *name, s32 x, s32 y, s32 w, s32 h)
 {
     if (!rt_hr_on) { rt_wrap_orig(name, NULL)(); return; }
     /* the scratch frame is the 320x240 picture; in the wide frame it sits at
-       column hr_off (o) */
-    u32 n = rt_hr_n, W = rt_hr_w, o = (u32)hud_shift_pk(cpu.r[R_EAX]), hb = RD8(0x4ad574) ? HR_BUF1 : HR_BUF0, hp = 2 * W * n, c = n / 2;
+       column o (the HUD place) - or, for lines (projected tracers, lr_wide),
+       the whole wide view at column 0 */
+    u32 n = rt_hr_n, W = rt_hr_w, SW = lr_wide ? W : 320, SP = 2 * SW, o = lr_wide ? 0 : (u32)hud_shift_pk(cpu.r[R_EAX]), hb = RD8(0x4ad574) ? HR_BUF1 : HR_BUF0, hp = 2 * W * n, c = n / 2;
     {   /* drawn outside the frame pass (target not the N x frame): plain 1x */
         u32 base = RD32(0x4ad58c);
         if (base < hb || base >= hb + hp * 240 * n) {
@@ -565,30 +581,30 @@ static void lowres_call(const char *name, s32 x, s32 y, s32 w, s32 h)
     }
     if (x < 0) { w += x; x = 0; }
     if (y < 0) { h += y; y = 0; }
-    if (x + w > 320) w = 320 - x;
+    if (x + w > (s32)SW) w = (s32)SW - x;
     if (y + h > 240) h = 240 - y;
     if (w <= 0 || h <= 0) { RET(0); return; }
     for (s32 r = y; r < y + h; r++) {
         const u16 *s = (const u16 *)(MEM + hb + (r * n + c) * hp) + o * n + c;
-        u16 *d = (u16 *)(MEM + HR_TMP + r * 640);
+        u16 *d = (u16 *)(MEM + HR_TMP + r * SP);
         for (s32 i = x; i < x + w; i++) d[i] = s[i * n];
     }
-    static u16 before[320 * 240];
-    for (s32 r = y; r < y + h; r++) memcpy(before + r * 320 + x, MEM + HR_TMP + r * 640 + x * 2, (size_t)w * 2);
+    static u16 before[576 * 240];
+    for (s32 r = y; r < y + h; r++) memcpy(before + r * SW + x, MEM + HR_TMP + r * SP + x * 2, (size_t)w * 2);
     /* the view block at 1x on the scratch frame (the shrunk view keeps its offset) */
     u32 s58c = RD32(0x4ad58c), s198 = RD32(0x800198), s548 = RD32(0x4ad548), s54c = RD32(0x4ad54c),
         s294 = RD32(0x800294), s29c = RD32(0x80029c);
     u32 off = s58c - hb, orow = off / hp, ocol = (off % hp) / 2 / n;
     ocol = ocol > o ? ocol - o : 0;   /* (the view's left edge in the 320-wide picture) */
     u32 vw = s294 / n;
-    if (vw > 320 - ocol) vw = 320 - ocol;
-    WR32(0x4ad58c, HR_TMP + orow / n * 640 + ocol * 2);
-    WR32(0x800198, 640);
+    if (vw > SW - ocol) vw = SW - ocol;
+    WR32(0x4ad58c, HR_TMP + orow / n * SP + ocol * 2);
+    WR32(0x800198, SP);
     WR32(0x4ad548, vw - 1);
     WR32(0x4ad54c, (s54c + 1) / n - 1);
     WR32(0x800294, vw);
     WR32(0x80029c, s29c / n);
-    rt_hr_n = 1; rt_hr_w = 320; rt_hr_on = 0;
+    rt_hr_n = 1; rt_hr_w = SW; rt_hr_on = 0;
     rt_hr_k = HR_TMP;                 /* handlers that aim at the 1x buffer constant draw here too */
     rt_wrap_orig(name, NULL)();
     rt_hr_k = 0;
@@ -596,9 +612,9 @@ static void lowres_call(const char *name, s32 x, s32 y, s32 w, s32 h)
     WR32(0x4ad58c, s58c); WR32(0x800198, s198); WR32(0x4ad548, s548); WR32(0x4ad54c, s54c);
     WR32(0x800294, s294); WR32(0x80029c, s29c);
     for (s32 r = y; r < y + h; r++) {
-        const u16 *t = (const u16 *)(MEM + HR_TMP + r * 640);
+        const u16 *t = (const u16 *)(MEM + HR_TMP + r * SP);
         for (s32 i = x; i < x + w; i++) {
-            if (t[i] == before[r * 320 + i]) continue;
+            if (t[i] == before[r * SW + i]) continue;
             for (u32 a = 0; a < n; a++) {
                 u16 *d = (u16 *)(MEM + hb + (r * n + a) * hp) + (i + o) * n;
                 for (u32 b = 0; b < n; b++) d[b] = t[i];
@@ -881,7 +897,49 @@ void N_pk_f3(void) { probed(N_pk_f3_impl, "f3"); }
 
 /* 44960c: line (radar, HUD): it steps rows by a computed y*640, so at N x it
    is drawn at 1x and its pixels become N x N blocks */
-static void N_pk_line_impl(void) { lowres_call("N_pk_line", 0, 0, 320, 240); }
+/* (lines are projected 3D points - tracers, projectiles, 42d3e4 - already in
+   the wide view's coordinates, no HUD shift.  44960c steps rows by a fixed
+   640 bytes, so at N x / wide it is drawn here: the same Bresenham line in
+   view units (x * view width / 320 at 4:3, / W in the wide view), colour
+   7BC0h, clipped to the view, each point an N x N block) */
+static void line_native(u32 pk)
+{
+    u32 n = rt_hr_n, W = rt_hr_w, hb = RD8(0x4ad574) ? HR_BUF1 : HR_BUF0, hp = 2 * W * n;
+    u32 base = RD32(0x4ad58c);
+    s32 vw = (s32)(RD32(0x800294) / n), vh = (s32)(RD32(0x80029c) / n);
+    u32 off = base - hb, orow = off / hp, ocol = (off % hp) / 2;
+    s32 x0 = (s16)RD16(pk + 0x0c) * vw / (s32)W, y0 = (s16)RD16(pk + 0x0e) * vh / 240;
+    s32 x1 = (s16)RD16(pk + 0x14) * vw / (s32)W, y1 = (s16)RD16(pk + 0x16) * vh / 240;
+    s32 dx = abs(x1 - x0), dy = -abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1, err = dx + dy;
+    for (int guard = 0; guard < 4096; guard++) {
+        if (x0 >= 0 && x0 < vw && y0 >= 0 && y0 < vh)
+            for (u32 a = 0; a < n; a++) {
+                u16 *d = (u16 *)(MEM + hb + (orow + (u32)y0 * n + a) * hp) + ocol + (u32)x0 * n;
+                for (u32 b = 0; b < n; b++) d[b] = 0x7bc0;
+            }
+        if (x0 == x1 && y0 == y1) break;
+        s32 e2 = 2 * err;
+        if (e2 >= dy) { err += dy; x0 += sx; }
+        if (e2 <= dx) { err += dx; y0 += sy; }
+    }
+    RET(0);
+}
+
+static void N_pk_line_impl(void)
+{
+    if (getenv(ENV("LINELOG"))) {
+        static int k;
+        u32 pk = cpu.r[R_EAX];
+        if (k++ < 300) rt_log("line t %llu %d,%d-%d,%d W %u\n", (unsigned long long)SDL_GetTicks64(), (s16)RD16(pk + 0x0c), (s16)RD16(pk + 0x0e),
+                              (s16)RD16(pk + 0x14), (s16)RD16(pk + 0x16), rt_hr_w);
+    }
+    if (!rt_hr_on) { rt_wrap_orig("N_pk_line", NULL)(); return; }
+    {   /* outside the frame pass (target not the N x frame): the game's own 1x line */
+        u32 n = rt_hr_n, W = rt_hr_w, hb = RD8(0x4ad574) ? HR_BUF1 : HR_BUF0, base = RD32(0x4ad58c);
+        if (base < hb || base >= hb + 2 * W * n * 240 * n) { lowres_call("N_pk_line", 0, 0, 320, 240); return; }
+    }
+    line_native(cpu.r[R_EAX]);
+}
 void N_pk_line(void) { probed(N_pk_line_impl, "line"); }
 
 /* 44b818: sprite (x,y at +0c/+0e, size from its texture header): drawn at 1x,

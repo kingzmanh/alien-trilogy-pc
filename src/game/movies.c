@@ -51,6 +51,18 @@ void N_movie_key(void)
     RET(0);
 }
 
+/* the first screen before the logo movies (4521b0 holds a picture for 260
+   logic steps, ~7.5 s): any key or mouse button ends it, and with SkipIntro
+   on it is not held at all (tools/subst_trilogy.txt, 45221e) */
+u32 game_skip_key(void)
+{
+    extern int settings_int(const char *sec, const char *key, int def, int lo, int hi);
+    if (settings_int("game", "SkipIntro", 0, 0, 1)) return 1;
+    for (u32 sc = 1; sc < 0x80; sc++) if (RD8(0x7e9e18 + sc)) return 1;   /* the game's key-down table */
+    extern int mouse_buttons;
+    return mouse_buttons != 0;
+}
+
 /* 3010010: play one movie of the chain - not after Esc */
 void N_movie_play(void)
 {

@@ -163,3 +163,6 @@
 4276ec 280 (0x280u + rt_game_var[3])
 42780f 1b8 (0x1b8u + rt_game_var[3])
 427815 1b8 (0x1b8u + rt_game_var[3])
+# the first screen (4521b0: a picture held for 104h logic steps, ~7.5 s, before the logo movies) ends on a key
+# (src/game/movies.c game_skip_key; with SkipIntro on it is skipped too)
+45221e 104 (game_skip_key() ? 0u : 0x104u)

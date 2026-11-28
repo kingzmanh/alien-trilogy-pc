@@ -171,7 +171,7 @@ const char *game_default_ini(void)
     return "\r\n[game]\r\n"
            "; MovieLines: 1 = movies without the black lines between rows (0 = as on DOS)\r\nMovieLines=1\r\n"
            "; SkipIntro: 1 = skip the logo/intro movies when the game starts\r\nSkipIntro=0\r\n"
-           "; WideView: 1 = true widescreen: the 3D view is as wide as the window/screen (HUD stays in the middle), 0 = 4:3\r\nWideView=1\r\n"
+           "; WideView: 1 = true widescreen: the 3D view is as wide as the window/screen (HUD at the screen edges), 0 = 4:3 - this is the widescreen switch ([video] Widescreen is only a zoom for letterboxed pictures)\r\nWideView=1\r\n"
            "; GameSpeed: percent of the game's own rate (100 = 34.5 logic steps per second)\r\nGameSpeed=100\r\n"
            "; Mouse options (also in the game's Options panel): Mouse 1 = the mouse moves the player,\r\n"
            "; MouseSpeed 1-5 (3 = normal, 1 = half, 5 = double), MouseLook 1 = mouse up/down looks up/down\r\n"

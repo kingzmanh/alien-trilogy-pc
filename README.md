@@ -24,7 +24,7 @@ Run `Alien Trilogy PC Setup.exe`, pick the CD and the patch, install. Silent:
 ## What is added (all switchable in the Video menu / trilogy_pc.ini)
 - Internal Resolution 1x-6x (default 4x): the game's software PlayStation-style renderer draws the
   whole frame at N x - 3D, HUD and menus.
-- Movies without the black lines between rows (`[game] MovieLines`), option to skip the start-up logos
+- Movies without the black lines between rows (`[game] MovieLines`); the first screen and the start-up movies end on a key; option to skip the start-up logos
   (`SkipIntro`).
 - Correct game speed on modern PCs (fixed 34.5 Hz logic clock; `GameSpeed` percent).
 - Upscale filters (xBR, ...), CD music from ripped tracks, keyboard + mouse; WASD layout (Input menu).
@@ -34,6 +34,7 @@ Run `Alien Trilogy PC Setup.exe`, pick the CD and the patch, install. Silent:
   Tip: the easiest way to play over the internet is **Radmin VPN** (free): everyone joins the same Radmin network,
   then the others enter the host's Radmin IP (26.x.x.x) in Input > Multiplayer: join over the internet - no router setup.
 - True widescreen (Video > Wide view): in play the 3D view fills a wide window or screen, HUD panels at the screen edges, gun in the middle; menus and the Options panel stay 4:3.
+  It is `[game] WideView` in trilogy_pc.ini (1 on, 0 off); `[video] Widescreen` is only a zoom for letterboxed pictures.
 - Movement: the same speed in every direction (strafe and back were half speed); hold Shift to walk (Shift was run).
 
 ## Building
