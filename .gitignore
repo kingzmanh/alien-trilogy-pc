@@ -28,3 +28,8 @@ prof.txt
 wavout.raw
 graphify-out/
 shots_old/
+
+# test runs (run_test.sh / run_two.sh)
+testcfg/
+shot.p1/
+shot.p2/

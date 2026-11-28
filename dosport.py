@@ -42,6 +42,12 @@ LIBS = {
     'modex': ('VGA Mode X (unchained planes, page flips, split screen) as a native plane store + '
               'presenter hook; natives for the game\'s mode/flip/blit routines (from Quarantine; addresses per game!)',
               ['native_modex.c'], [], 'HAVE_MODEX'),
+    'widescreen': ('True widescreen: wider 3D view, near-plane clamp, wider visibility windows, HUD to the '
+                   'edges (from Alien Trilogy; tools/widefind.py finds the culls)',
+                   ['wide.c'], [], 'HAVE_WIDE'),
+    'net_udp': ('Network driver (NetNOW-style node API: init/listen/send/get) on UDP, join dialog with '
+                'LAN broadcast / address + VPN tip (from Alien Trilogy; table addresses per game!)',
+                ['net_udp.c'], [], 'HAVE_NETUDP'),
 }
 
 
@@ -149,14 +155,60 @@ def configure(P):
 # Audio goes to the real device; mute it in the game's options for tests.
 cd "$(dirname "$0")"
 T=${1:-30}; shift
+# tests use their own settings (testcfg/test.ini, not in git) when it exists:
+# the player's ini stays as they set it
+[ -f testcfg/test.ini ] && export %sINI="${%sINI:-$(cygpath -w "$PWD/testcfg/test.ini")}"
 %sHIDDEN=1 ./%s.exe "$@" &
 PID=$!
 i=0
 while kill -0 $PID 2>/dev/null && [ $i -lt $T ]; do sleep 1; i=$((i+1)); done
 kill $PID 2>/dev/null && echo "(killed after ${T}s)"
 tail -c 3000 %s.log
-''' % (P['env'], P['short'], P['short']))
-    wr('installer/setup.manifest', '''<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+''' % (P['env'], P['env'], P['env'], P['short'], P['short']))
+    wr('run_restart_test.sh', '''#!/bin/sh
+# Restart test: run 1 is killed hard in the middle (like a crash, or the game
+# ended from the Task Manager) and leaves whatever temporary / swap / save
+# files it had; run 2 starts again with them there and must reach its first
+# screens cleanly.  (Future Shock crashed at start-up on its own leftover
+# swap files.)  ./run_restart_test.sh [T1] [T2]
+#   T1 seconds of run 1 (default 45) - set %sKEYS / CLICK / TYPE to get into play
+#   T2 seconds of run 2 (default 20) - started without the test scripts
+cd "$(dirname "$0")"
+T1=${1:-45}; T2=${2:-20}
+ls -1 game/hd > .restart_before 2>/dev/null
+./run_test.sh "$T1" > /dev/null 2>&1
+cp %s.log %s.run1.log
+ls -1 game/hd > .restart_after 2>/dev/null
+echo "files run 1 left in game/hd:"; comm -13 .restart_before .restart_after | sed 's/^/  /'
+unset %sKEYS %sCLICK %sTYPE %sMOUSE
+./run_test.sh "$T2" > /dev/null 2>&1
+rm -f .restart_before .restart_after
+if grep -q "FATAL" %s.log; then echo "RUN 2 FAILED:"; grep -A2 "FATAL" %s.log; exit 1; fi
+echo "run 2 started cleanly (log: %s.log, run 1: %s.run1.log)"
+''' % ((P['env'],) + (P['short'],) * 2 + (P['env'],) * 4 + (P['short'],) * 4))
+    wr('run_two.sh', '''#!/bin/sh
+# Two-copy network test (libs/net_udp): both hidden and muted, each with its own UDP port,
+# ini and log, joined to each other over 127.0.0.1.  ./run_two.sh [seconds] [keys1] [keys2]
+#   keys1 / keys2: %sKEYS scripts that take each copy into the game (host / join)
+# Logs: %s.p1.log, %s.p2.log; shots with %sSHOT + %sSHOTOUT go to shot.p1/p2 folders.
+cd "$(dirname "$0")"
+T=${1:-60}
+mkdir -p testcfg/p1 testcfg/p2 shot.p1 shot.p2
+for n in 1 2; do [ -f testcfg/p$n/test.ini ] || cp testcfg/test.ini testcfg/p$n/test.ini 2>/dev/null || : > testcfg/p$n/test.ini; done
+start() {   # n port other-port keys
+  env SDL_AUDIODRIVER=dummy %sHIDDEN=1 %sNETPORT=$2 %sNETCONNECT=127.0.0.1:$3 %sNETLOG=1 \\
+      %sINI="$(cygpath -w "$PWD/testcfg/p$1/test.ini")" %sLOG="$(cygpath -w "$PWD/%s.p$1.log")" \\
+      %sSHOTOUT="$(cygpath -w "$PWD/shot.p$1")" %sKEYS="$4" ./%s.exe &
+}
+start 1 17801 17802 "$2"; P1=$!
+sleep 2
+start 2 17802 17801 "$3"; P2=$!
+i=0
+while { kill -0 $P1 || kill -0 $P2; } 2>/dev/null && [ $i -lt $T ]; do sleep 1; i=$((i+1)); done
+kill $P1 $P2 2>/dev/null
+for n in 1 2; do echo "== copy $n"; grep -E "net:|FATAL" %s.p$n.log | tail -15; done
+''' % ((P['env'],) + (P['short'],) * 2 + (P['env'],) * 8 + (P['short'],) + (P['env'],) * 2 + (P['short'],) * 2))
+    wr('installer/setup.manifest','''<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
   <assemblyIdentity version="1.0.0.0" name="%sPCNative.Setup" type="win32"/>
   <description>%s - PC Native Setup</description>
@@ -290,6 +342,11 @@ def cmd_gen(tags):
             open(fl, 'w').close()
             print('%s: no function list yet (dosport.py ghidra) - recursive descent from the entry only' % t)
         print('== %s (%s)' % (t, p['exe']))
+        st = 'tools/subst_%s.txt' % t
+        if os.path.exists(st) and os.path.exists('tools/substcheck.py'):
+            # format + "constant is in that instruction" check (CRLF fixed in place)
+            if subprocess.call([sys.executable, 'tools/substcheck.py', '--fix', st]):
+                sys.exit('%s has errors (above)' % st)
         os.environ['LE_RELOC'] = p.get('reloc', '0x400000')
         r = subprocess.call([sys.executable, 'tools/recomp.py', os.path.join('gamedata', 'cd', p['exe']), fl,
                              'tools/native_%s.txt' % t, os.path.join('src', 'gen', t), t])

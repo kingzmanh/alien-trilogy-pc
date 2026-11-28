@@ -28,14 +28,14 @@ Run `Alien Trilogy PC Setup.exe`, pick the CD and the patch, install. Silent:
   (`SkipIntro`).
 - Correct game speed on modern PCs (fixed 34.5 Hz logic clock; `GameSpeed` percent).
 - Upscale filters (xBR, ...), CD music from ripped tracks, keyboard + mouse; WASD layout (Input menu).
-- Mouse options in the game's own Options panel: mouse on/off, speed (half to double), FREELOOK (mouse
+- Mouse options in the game's own Options panel: mouse on/off, speed (1 half, 2 normal, 3 double, 4 triple, 5 quadruple), FREELOOK (mouse
   up/down looks like a modern FPS; the automatic tilt on stairs is off then).
 - Multiplayer (deathmatch, up to 4 PCs) over UDP: on a LAN games are found by themselves; over the internet use Input > Multiplayer: join over the internet (the host forwards UDP port 17733).
   Tip: the easiest way to play over the internet is **Radmin VPN** (free): everyone joins the same Radmin network,
   then the others enter the host's Radmin IP (26.x.x.x) in Input > Multiplayer: join over the internet - no router setup.
 - True widescreen (Video > Wide view): in play the 3D view fills a wide window or screen, HUD panels at the screen edges, gun in the middle; menus and the Options panel stay 4:3.
   It is `[game] WideView` in trilogy_pc.ini (1 on, 0 off); `[video] Widescreen` is only a zoom for letterboxed pictures.
-- Movement: the same speed in every direction (strafe and back were half speed); hold Shift to walk (Shift was run).
+- Movement: the same speed in every direction (strafe and back were half speed); walk by default, hold Shift to run; Input > Always run swaps them (run, Shift walks).
 
 ## Building
 See the Dos tools kit README (`dosport.py`): `./build.sh gen` regenerates `src/gen` from

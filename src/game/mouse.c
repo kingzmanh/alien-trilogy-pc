@@ -1,6 +1,7 @@
 /* Mouse options (in the game's Options panel and in trilogy_pc.ini [game]):
  *   Mouse=1        mouse moves the player (0: buttons only)
- *   MouseSpeed=3   1..5: x0.5, x0.71, x1 (the speed so far), x1.41, x2
+ *   MouseSens=2    1..5: x0.5, x1 (normal), x2, x3, x4 (v0.1.1 had MouseSpeed
+ *                  1..5 = x0.5 .. x2; an old value is taken over: 5 -> 3)
  *   MouseLook=1    mouse up/down looks up/down like a modern FPS (the game's
  *                  own pitch, same limits as its look keys); 0 = the original:
  *                  mouse up/down walks forward/back.  With it on, the game's
@@ -20,12 +21,20 @@
 #define RET(n) (cpu.r[R_ESP] += 4 + (n))
 extern int settings_int(const char *sec, const char *key, int def, int lo, int hi);
 
-static const double speed[6] = {1.0, 0.5, 0.7071, 1.0, 1.4142, 2.0};
+static const double speed[6] = {1.0, 0.5, 1.0, 2.0, 3.0, 4.0};
 static double accx, accy;
 static int look_pitch, look_rest = 0x7fffffff, look_written = 0x7fffffff;
 
 int mouse_opt_on(void) { return settings_int("game", "Mouse", 1, 0, 1); }
-int mouse_opt_speed(void) { return settings_int("game", "MouseSpeed", 3, 1, 5); }
+int mouse_opt_speed(void)
+{
+    int v = settings_int("game", "MouseSens", 0, 0, 5);
+    if (!v) {   /* not set yet: from v0.1.1's MouseSpeed (x0.5, x0.71, x1, x1.41, x2) */
+        static const int from_old[6] = {2, 1, 2, 2, 3, 3};
+        v = from_old[settings_int("game", "MouseSpeed", 3, 1, 5)];
+    }
+    return v;
+}
 int mouse_opt_look(void) { return settings_int("game", "MouseLook", 1, 0, 1); }
 
 void N_mouse_read(void)
@@ -112,7 +121,7 @@ void N_menu_draw(void)
     draw_row(4, 184, "MOUSE SPEED", 1);
     {   /* its bar: two '*' per block, like the volumes */
         char bar[16];
-        int n = mouse_opt_speed();          /* one '*' = one block: 1-5, 3 = the old speed */
+        int n = mouse_opt_speed();          /* one '*' = one block: 1-5, 2 = normal */
         for (int i = 0; i < n; i++) bar[i] = '*';
         bar[n] = 0;
         gcall(0x443604, put_str(2, bar), 0xa2, 204, RD16(0x4ad464) && mouse_opt_on() ? 0x80 : 0x40);
@@ -126,7 +135,7 @@ void N_menu_enter(void)
     int row = RD16(0x649870);
     if (row < 3) { rt_wrap_orig("N_menu_enter", NULL)(); return; }
     if (row == 3) settings_set_int("game", "Mouse", !mouse_opt_on());
-    if (row == 4) settings_set_int("game", "MouseSpeed", mouse_opt_speed() % 5 + 1);
+    if (row == 4) settings_set_int("game", "MouseSens", mouse_opt_speed() % 5 + 1);
     if (row == 5) settings_set_int("game", "MouseLook", !mouse_opt_look());
     RET(0);
 }

@@ -4,8 +4,8 @@
 
 /* version info (see installer/setup.rc: avoids Defender machine-learning false positives) */
 VS_VERSION_INFO VERSIONINFO
-FILEVERSION 0,1,0,0
-PRODUCTVERSION 0,1,0,0
+FILEVERSION 0,1,2,0
+PRODUCTVERSION 0,1,2,0
 FILEFLAGSMASK 0x3fL
 FILEFLAGS 0x0L
 FILEOS VOS_NT_WINDOWS32
@@ -18,12 +18,12 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "PC Native fan port"
             VALUE "FileDescription", GAME_TITLE " PC Native"
-            VALUE "FileVersion", "0.1.0"
+            VALUE "FileVersion", "0.1.2"
             VALUE "InternalName", GAME_SHORT
             VALUE "LegalCopyright", "Port code: open source. Game: its owners."
             VALUE "OriginalFilename", GAME_SHORT ".exe"
             VALUE "ProductName", GAME_TITLE " PC Native"
-            VALUE "ProductVersion", "0.1.0"
+            VALUE "ProductVersion", "0.1.2"
         END
     END
     BLOCK "VarFileInfo"

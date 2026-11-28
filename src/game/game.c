@@ -63,7 +63,7 @@ static const unsigned char keys_wasd[14] = {
     0x13, 0x21, 0x0e};          /* R look up, F look down, Backspace turn around */
 static const unsigned char keys_dos[14] = {
     0x48, 0x50, 0x4b, 0x4d, 0x33, 0x34, 0x38, 0x1d, 0x4c, 0x39, 0x07, 0x47, 0x4f, 0x0e};
-enum { ID_KEYS_WASD = 2010, ID_KEYS_DOS, ID_NET_JOIN = 2020, ID_NET_LAN };
+enum { ID_KEYS_WASD = 2010, ID_KEYS_DOS, ID_ALWAYSRUN, ID_NET_JOIN = 2020, ID_NET_LAN };
 extern int net_ask_address(void *parent);
 extern void net_address(char *out, int n);
 extern void settings_set_str(const char *sec, const char *key, const char *v);
@@ -91,6 +91,7 @@ void game_menu_build(void *input_menu)
     AppendMenuW(m, MF_SEPARATOR, 0, NULL);
     AppendMenuW(m, MF_STRING, ID_KEYS_WASD, L"Keys: &WASD  (W/S move, A/D strafe, arrows turn, Q/E/R/F)");
     AppendMenuW(m, MF_STRING, ID_KEYS_DOS, L"Keys: &original  (keypad)");
+    AppendMenuW(m, MF_STRING, ID_ALWAYSRUN, L"Always &run  (Shift walks; off: walk, Shift runs)");
     AppendMenuW(m, MF_SEPARATOR, 0, NULL);
     AppendMenuW(m, MF_STRING, ID_NET_JOIN, L"Multiplayer: &join over the internet...");
     AppendMenuW(m, MF_STRING, ID_NET_LAN, L"Multiplayer: &LAN only");
@@ -124,6 +125,7 @@ void game_menu_update(void *menu)
     int kl = keys_layout_now();
     CheckMenuItem(m, ID_KEYS_WASD, MF_BYCOMMAND | (kl == 1 ? MF_CHECKED : MF_UNCHECKED));
     CheckMenuItem(m, ID_KEYS_DOS, MF_BYCOMMAND | (kl == 2 ? MF_CHECKED : MF_UNCHECKED));
+    CheckMenuItem(m, ID_ALWAYSRUN, MF_BYCOMMAND | (settings_int("game", "AlwaysRun", 0, 0, 1) ? MF_CHECKED : MF_UNCHECKED));
     {   /* the join address in the menu text */
         char a[200];
         wchar_t t[300];
@@ -141,6 +143,7 @@ int game_menu_command(int id)
 {
     if (id == ID_KEYS_WASD) { keys_set(keys_wasd); return 1; }
     if (id == ID_KEYS_DOS) { keys_set(keys_dos); return 1; }
+    if (id == ID_ALWAYSRUN) { settings_set_int("game", "AlwaysRun", !settings_int("game", "AlwaysRun", 0, 0, 1)); return 1; }
     if (id == ID_NET_JOIN) { net_ask_address(GetActiveWindow()); return 1; }
     if (id == ID_NET_LAN) { extern void net_reload(void); settings_set_str("net", "Connect", ""); net_reload(); return 1; }
     if (id == ID_MOVIELINES) { settings_set_int("game", "MovieLines", !settings_int("game", "MovieLines", 1, 0, 1)); return 1; }
@@ -174,8 +177,9 @@ const char *game_default_ini(void)
            "; WideView: 1 = true widescreen: the 3D view is as wide as the window/screen (HUD at the screen edges), 0 = 4:3 - this is the widescreen switch ([video] Widescreen is only a zoom for letterboxed pictures)\r\nWideView=1\r\n"
            "; GameSpeed: percent of the game's own rate (100 = 34.5 logic steps per second)\r\nGameSpeed=100\r\n"
            "; Mouse options (also in the game's Options panel): Mouse 1 = the mouse moves the player,\r\n"
-           "; MouseSpeed 1-5 (3 = normal, 1 = half, 5 = double), MouseLook 1 = mouse up/down looks up/down\r\n"
-           "Mouse=1\r\nMouseSpeed=3\r\nMouseLook=1\r\n"
+           "; MouseSens 1-5 (1 = half, 2 = normal, 3 = double, 4 = triple, 5 = quadruple), MouseLook 1 = mouse up/down looks up/down\r\n"
+           "Mouse=1\r\nMouseSens=2\r\nMouseLook=1\r\n"
+           "; AlwaysRun: 0 = walk, hold Shift to run; 1 = run, hold Shift to walk (also in the Input menu)\r\nAlwaysRun=0\r\n"
            "\r\n[net]\r\n"
            "; Multiplayer (main menu): Connect = the host's address for a game over the internet\r\n"
            "; (IP or name[:port]; empty = LAN, games are found by themselves). Port = UDP port (the host forwards it)\r\n"

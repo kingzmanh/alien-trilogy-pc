@@ -78,6 +78,10 @@ void settings_set_str(const char *sec, const char *key, const char *v)
 void settings_load(const char *exe_dir)
 {
     snprintf(ini_path, sizeof ini_path, "%s\\" GAME_SHORT "_pc.ini", exe_dir);
+    {   /* <ENV>INI=path: a separate settings file (test runs leave the player's own alone) */
+        const char *e = getenv(ENV("INI"));
+        if (e && *e) snprintf(ini_path, sizeof ini_path, "%s", e);
+    }
     if (GetFileAttributesA(ini_path) == INVALID_FILE_ATTRIBUTES) {
         FILE *f = fopen(ini_path, "wb");
         if (f) {
