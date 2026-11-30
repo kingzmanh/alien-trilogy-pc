@@ -166,6 +166,12 @@ void input_pump(void)
                 video_set_fullscreen(!opt_fullscreen);
                 break;
             }
+            if (ev.key.keysym.scancode == SDL_SCANCODE_F11 || ev.key.keysym.scancode == SDL_SCANCODE_F12) {
+                /* save states (state.c): F11 save, F12 load - not passed to the game */
+                extern void state_request(int what);
+                if (ev.type == SDL_KEYDOWN && !ev.key.repeat) state_request(ev.key.keysym.scancode == SDL_SCANCODE_F11 ? 1 : 2);
+                break;
+            }
             for (size_t i = 0; i < sizeof keymap / sizeof keymap[0]; i++)
                 if (keymap[i].s == ev.key.keysym.scancode) {
                     u8 sc = keymap[i].sc;
@@ -488,3 +494,16 @@ void irq_restore(void *p)
 
 /* the PIT divisor the program set (its timer rate) */
 u32 timer_divisor(void) { return pit_div; }
+
+/* save states (state.c): the game's interrupt vectors and timer rate */
+extern void st_io(FILE *f, int save, void *p, size_t n);
+void irq_state_io(FILE *f, int save)
+{
+    u32 div = pit_div;
+    st_io(f, save, vectors, sizeof vectors);
+    st_io(f, save, &div, sizeof div);
+    if (!save) {
+        if (div != pit_div) timer_set_divisor(div);
+        kbd_r = kbd_w = 0;
+    }
+}

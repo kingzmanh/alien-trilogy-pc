@@ -986,3 +986,24 @@ void sound_reset(void)
     dig_master = xmi_master = 127;
     mdi_event_cb = mdi_timbre_cb = 0;
 }
+
+/* save states (state.c): the sample and sequence slots (plain data with
+   guest addresses); playing MIDI notes are stopped first */
+extern void st_io(FILE *f, int save, void *p, size_t n);
+void sound_state_io(FILE *f, int save)
+{
+    if (!save) for (int i = 0; i < NSEQ; i++) if (seq[i].used) seq_notes_off(&seq[i]);
+    if (amx) SDL_LockMutex(amx);
+    st_io(f, save, samp, sizeof samp);
+    if (amx) SDL_UnlockMutex(amx);
+    st_io(f, save, seq, sizeof seq);
+    st_io(f, save, locked_ch, sizeof locked_ch);
+    st_io(f, save, &handle_pool, sizeof handle_pool);
+    st_io(f, save, &dig_handle, sizeof dig_handle);
+    st_io(f, save, &mdi_handle, sizeof mdi_handle);
+    st_io(f, save, &dig_master, sizeof dig_master);
+    st_io(f, save, &xmi_master, sizeof xmi_master);
+    st_io(f, save, &mdi_event_cb, sizeof mdi_event_cb);
+    st_io(f, save, &mdi_timbre_cb, sizeof mdi_timbre_cb);
+    if (!save && mout) for (int ch = 0; ch < 16; ch++) { out3(0xb0 | ch, 121, 0); out3(0xb0 | ch, 123, 0); }
+}

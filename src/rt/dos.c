@@ -553,3 +553,13 @@ void dos_restore(void *p, int code)
     last_ret = code;
     free(s);
 }
+
+/* save states (state.c): drive, directories, DTA (open files stay as they
+   are in this session - the game has none open during play) */
+extern void st_io(FILE *f, int save, void *p, size_t n);
+void dos_state_io(FILE *f, int save)
+{
+    st_io(f, save, &cur_drive, sizeof cur_drive);
+    st_io(f, save, cwd, sizeof cwd);
+    st_io(f, save, &dta, sizeof dta);
+}

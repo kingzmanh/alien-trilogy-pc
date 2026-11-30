@@ -21,19 +21,23 @@ the official European patch 2.0b (ATUPDEU1, from the "Fixes" download; zip, fold
 Run `Alien Trilogy PC Setup.exe`, pick the CD and the patch, install. Silent:
 `setup.exe /silent /cd <image|drive|folder> /patch <zip|folder> /dir <folder> [/nodesktop] [/nostartmenu]`
 
-## What is added (all switchable in the Video menu / trilogy_pc.ini)
-- Internal Resolution 1x-6x (default 4x): the game's software PlayStation-style renderer draws the
-  whole frame at N x - 3D, HUD and menus.
+## What is added
+The menus keep only the main switches (Video: Fullscreen, Window size, Widescreen, GPU renderer, Skip intro;
+Input: keys, Always run, multiplayer, Invert mouse Y). Everything else is set in `trilogy_pc.ini`, already at the best values.
+- GPU renderer (Video > GPU renderer, on by default): the 3D scene is drawn by the graphics card at your screen's
+  resolution, with perspective-correct textures; colours come from the game's own tables, the HUD stays as it was.
+- Internal Resolution 1x-6x (`[video] RenderScale`, default 1x): with the GPU renderer off, the game's software
+  PlayStation-style renderer draws the whole frame at N x - 3D, HUD and menus.
 - Movies without the black lines between rows (`[game] MovieLines`); the first screen and the start-up movies end on a key; option to skip the start-up logos
   (`SkipIntro`).
 - Correct game speed on modern PCs (fixed 34.5 Hz logic clock; `GameSpeed` percent).
-- Upscale filters (xBR, ...), CD music from ripped tracks, keyboard + mouse; WASD layout (Input menu).
+- Upscale filters (xBR, `Filter`), sharpening (`Sharpen`), CD music from ripped tracks, keyboard + mouse; WASD layout (Input menu).
 - Mouse options in the game's own Options panel: mouse on/off, speed (1 half, 2 normal, 3 double, 4 triple, 5 quadruple), FREELOOK (mouse
   up/down looks like a modern FPS; the automatic tilt on stairs is off then).
 - Multiplayer (deathmatch, up to 4 PCs) over UDP: on a LAN games are found by themselves; over the internet use Input > Multiplayer: join over the internet (the host forwards UDP port 17733).
   Tip: the easiest way to play over the internet is **Radmin VPN** (free): everyone joins the same Radmin network,
   then the others enter the host's Radmin IP (26.x.x.x) in Input > Multiplayer: join over the internet - no router setup.
-- True widescreen (Video > Wide view): in play the 3D view fills a wide window or screen, HUD panels at the screen edges, gun in the middle; menus and the Options panel stay 4:3.
+- True widescreen (Video > Widescreen): in play the 3D view fills a wide window or screen, HUD panels at the screen edges, gun in the middle; menus and the Options panel stay 4:3.
   It is `[game] WideView` in trilogy_pc.ini (1 on, 0 off); `[video] Widescreen` is only a zoom for letterboxed pictures.
 - Movement: the same speed in every direction (strafe and back were half speed); walk by default, hold Shift to run; Input > Always run swaps them (run, Shift walks).
 

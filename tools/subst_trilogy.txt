@@ -137,22 +137,8 @@
 42fa9d 140 (rt_game_var[2] ? rt_game_var[2] : 0x140u)
 42fcdb 140 (rt_game_var[2] ? rt_game_var[2] : 0x140u)
 42d764 140 (rt_game_var[2] ? rt_game_var[2] : 0x140u)
-# widescreen: a polygon corner just behind the camera is projected as if on the near plane (src/game/hires.c rt_nearz) - the wide view sees walls that close
-448202 64b9f8 rt_nearz(0x64b9f8u)
-448230 64ba08 rt_nearz(0x64ba08u)
-4482ad 64b9f8 rt_nearz(0x64b9f8u)
-44860e 64ba08 rt_nearz(0x64ba08u)
-44866e 64b9f8 rt_nearz(0x64b9f8u)
-4486cc 64b9e8 rt_nearz(0x64b9e8u)
-44872a 64b9d8 rt_nearz(0x64b9d8u)
-4488c7 64ba08 rt_nearz(0x64ba08u)
-448a04 64b9f8 rt_nearz(0x64b9f8u)
-448a2f 64ba08 rt_nearz(0x64ba08u)
-448a86 64b9f8 rt_nearz(0x64b9f8u)
-448aff 64b9e8 rt_nearz(0x64b9e8u)
-448ce6 64ba08 rt_nearz(0x64ba08u)
-448d44 64b9f8 rt_nearz(0x64b9f8u)
-448e31 64b9d8 rt_nearz(0x64b9d8u)
+# near-plane clipping (src/game/nearclip.c): each point of the batch projector 44ea74 is recorded (screen -> camera space)
+44ebde 2 (rt_proj_pt(ecx - 4u), 2u)
 # widescreen: the map cells drawn lie in angle windows around the view (427440: rings +-600h, 384h, 280h, 1b8h
 # for 4:3); the wider view adds its extra half-angle (rt_game_var[3], src/game/hires.c geom_apply)
 4274f0 600 (0x600u + rt_game_var[3])
@@ -166,3 +152,23 @@
 # the first screen (4521b0: a picture held for 104h logic steps, ~7.5 s, before the logo movies) ends on a key
 # (src/game/movies.c game_skip_key; with SkipIntro on it is skipped too)
 45221e 104 (game_skip_key() ? 0u : 0x104u)
+# tests (AT_FACELOG, src/game/hires.c rt_face_type): the face-list loops' type check counts the drawn face types
+425679 22 (rt_face_type((u8)(eax >> 8)), 0x22u)
+4256dd 22 (rt_face_type((u8)(eax >> 8)), 0x22u)
+4260fd 22 (rt_face_type((u8)(eax >> 8)), 0x22u)
+4269e9 22 (rt_face_type((u8)(eax >> 8)), 0x22u)
+# widescreen: the three-point / line packets in 320x240 units (4498dc, 449dd0, 44960c) are scaled to the view as
+# x * view width / 140h - in the wide frame their x is already in W units (the cryo pods' glass lids, gouraud
+# quads of 42283c, slid right by W/320): divide by the 1x frame width instead (320 when not wide)
+44966f 140 (rt_hr_w)
+449b3c 140 (rt_hr_w)
+449b53 140 (rt_hr_w)
+449b6a 140 (rt_hr_w)
+449c93 140 (rt_hr_w)
+44a02d 140 (rt_hr_w)
+44a044 140 (rt_hr_w)
+44a05b 140 (rt_hr_w)
+44a184 140 (rt_hr_w)
+# GPU renderer (src/game/hires.c gpu_on): the game's frame clear (45e769) fills the N x frame with the "empty" marker 8000h
+# - the GPU scene shows where the software picture draws nothing
+45e76a 0 (rt_hr_on && rt_gpu_fill() ? 0x80008000u : 0u)

@@ -14,6 +14,7 @@
 static HANDLE game_thread;
 static unsigned *hist;      /* hashed by rva >> 4 */
 static unsigned *keys;
+static DWORD64 *full;   /* the whole address (DLLs: module names in prof.txt) */
 static volatile int stop;
 static DWORD64 base;
 
@@ -36,7 +37,7 @@ static DWORD WINAPI sampler(LPVOID p)
             unsigned h = (rva >> 4) * 2654435761u >> 12;
             for (int i = 0; i < 64; i++) {
                 unsigned s = (h + i) & (NB - 1);
-                if (keys[s] == rva || !keys[s]) { keys[s] = rva; hist[s]++; break; }
+                if (keys[s] == rva || !keys[s]) { keys[s] = rva; if (full) full[s] = c.Rip; hist[s]++; break; }
             }
         }
         ResumeThread(game_thread);
@@ -48,7 +49,13 @@ static void prof_write(void)
 {
     FILE *f = fopen("prof.txt", "w");
     if (!f) return;
-    for (unsigned i = 0; i < NB; i++) if (hist[i]) fprintf(f, "%x %u\n", keys[i], hist[i]);
+    for (unsigned i = 0; i < NB; i++) if (hist[i]) {
+        char mod[MAX_PATH] = "";
+        HMODULE hm;
+        if (full && hist[i] > 50 && GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)(uintptr_t)full[i], &hm))
+            GetModuleFileNameA(hm, mod, sizeof mod);
+        fprintf(f, "%x %u %s\n", keys[i], hist[i], mod);
+    }
     fclose(f);
 }
 
@@ -57,6 +64,7 @@ void prof_start(void)
     if (!getenv(ENV("PROF"))) return;
     hist = calloc(NB, sizeof *hist);
     keys = calloc(NB, sizeof *keys);
+    full = calloc(NB, sizeof *full);
     base = (DWORD64)GetModuleHandleA(NULL);
     DuplicateHandle(GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(), &game_thread, 0, FALSE, DUPLICATE_SAME_ACCESS);
     CreateThread(NULL, 0, sampler, NULL, 0, NULL);

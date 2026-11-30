@@ -120,3 +120,8 @@
 46f9ca N_net_sendto
 46f614 N_net_get
 46f6df N_net_getp
+448128 N_proj_tri wrap         # projectors: near-plane clipping (src/game/nearclip.c)
+448490 N_proj_quad wrap
+448924 N_proj_tri2 wrap
+448ba4 N_proj_quad2 wrap
+43c6f4 N_obj3d wrap          # tests: AT_OBJLOG (src/game/hires.c)

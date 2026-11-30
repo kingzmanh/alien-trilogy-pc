@@ -63,7 +63,7 @@ static const unsigned char keys_wasd[14] = {
     0x13, 0x21, 0x0e};          /* R look up, F look down, Backspace turn around */
 static const unsigned char keys_dos[14] = {
     0x48, 0x50, 0x4b, 0x4d, 0x33, 0x34, 0x38, 0x1d, 0x4c, 0x39, 0x07, 0x47, 0x4f, 0x0e};
-enum { ID_KEYS_WASD = 2010, ID_KEYS_DOS, ID_ALWAYSRUN, ID_NET_JOIN = 2020, ID_NET_LAN };
+enum { ID_KEYS_WASD = 2010, ID_KEYS_DOS, ID_ALWAYSRUN, ID_NET_JOIN = 2020, ID_NET_LAN, ID_STATE_SAVE = 2030, ID_STATE_LOAD };
 extern int net_ask_address(void *parent);
 extern void net_address(char *out, int n);
 extern void settings_set_str(const char *sec, const char *key, const char *v);
@@ -88,32 +88,28 @@ static void keys_set(const unsigned char *k)
 void game_menu_build(void *input_menu)
 {
     HMENU m = (HMENU)input_menu;
-    AppendMenuW(m, MF_SEPARATOR, 0, NULL);
     AppendMenuW(m, MF_STRING, ID_KEYS_WASD, L"Keys: &WASD  (W/S move, A/D strafe, arrows turn, Q/E/R/F)");
     AppendMenuW(m, MF_STRING, ID_KEYS_DOS, L"Keys: &original  (keypad)");
     AppendMenuW(m, MF_STRING, ID_ALWAYSRUN, L"Always &run  (Shift walks; off: walk, Shift runs)");
     AppendMenuW(m, MF_SEPARATOR, 0, NULL);
     AppendMenuW(m, MF_STRING, ID_NET_JOIN, L"Multiplayer: &join over the internet...");
     AppendMenuW(m, MF_STRING, ID_NET_LAN, L"Multiplayer: &LAN only");
+    AppendMenuW(m, MF_SEPARATOR, 0, NULL);   /* (save states: F11 / F12, for testing - not in the menu) */
 }
 
 /* ---- Video menu: the game's own options (sttng_pc-style [game] keys) ---- */
-enum { ID_MOVIELINES = 2001, ID_SKIPINTRO, ID_WIDEVIEW, ID_SPEED = 2100 };
+enum { ID_MOVIELINES = 2001, ID_SKIPINTRO, ID_WIDEVIEW, ID_GPU, ID_SPEED = 2100 };
 extern int settings_int(const char *sec, const char *key, int def, int lo, int hi);
 extern void settings_set_int(const char *sec, const char *key, int v);
 
 void game_video_menu_build(void *video_menu)
 {
     HMENU m = (HMENU)video_menu;
-    AppendMenuW(m, MF_SEPARATOR, 0, NULL);
-    AppendMenuW(m, MF_STRING, ID_MOVIELINES, L"Full-line &movies  (no black lines between rows)");
-    AppendMenuW(m, MF_STRING, ID_SKIPINTRO, L"&Skip the logo/intro movies at start");
-    AppendMenuW(m, MF_STRING, ID_WIDEVIEW, L"&Wide view  (true widescreen: the 3D view fills a wide window or screen)");
-    HMENU sp = CreatePopupMenu();
-    AppendMenuW(sp, MF_STRING, ID_SPEED + 75, L"75%");
-    AppendMenuW(sp, MF_STRING, ID_SPEED + 100, L"100%  (the game's own rate, 34.5 steps/s - default)");
-    AppendMenuW(sp, MF_STRING, ID_SPEED + 125, L"125%");
-    AppendMenuW(m, MF_POPUP, (UINT_PTR)sp, L"Game &speed");
+    /* the short menu: MovieLines, GameSpeed and the runtime's picture options
+       (filter, sharpening, render scale, aspect ...) stay in trilogy_pc.ini */
+    AppendMenuW(m, MF_STRING, ID_WIDEVIEW, L"&Widescreen  (the 3D view fills a wide screen)");
+    AppendMenuW(m, MF_STRING, ID_GPU, L"&GPU renderer  (3D drawn by the graphics card at screen resolution)");
+    AppendMenuW(m, MF_STRING, ID_SKIPINTRO, L"&Skip the intro movies");
 }
 
 void game_menu_update(void *menu)
@@ -122,6 +118,7 @@ void game_menu_update(void *menu)
     CheckMenuItem(m, ID_MOVIELINES, MF_BYCOMMAND | (settings_int("game", "MovieLines", 1, 0, 1) ? MF_CHECKED : MF_UNCHECKED));
     CheckMenuItem(m, ID_SKIPINTRO, MF_BYCOMMAND | (settings_int("game", "SkipIntro", 0, 0, 1) ? MF_CHECKED : MF_UNCHECKED));
     CheckMenuItem(m, ID_WIDEVIEW, MF_BYCOMMAND | (settings_int("game", "WideView", 1, 0, 1) ? MF_CHECKED : MF_UNCHECKED));
+    CheckMenuItem(m, ID_GPU, MF_BYCOMMAND | (settings_int("game", "GpuRender", 1, 0, 1) ? MF_CHECKED : MF_UNCHECKED));
     int kl = keys_layout_now();
     CheckMenuItem(m, ID_KEYS_WASD, MF_BYCOMMAND | (kl == 1 ? MF_CHECKED : MF_UNCHECKED));
     CheckMenuItem(m, ID_KEYS_DOS, MF_BYCOMMAND | (kl == 2 ? MF_CHECKED : MF_UNCHECKED));
@@ -136,17 +133,19 @@ void game_menu_update(void *menu)
         CheckMenuItem(m, ID_NET_LAN, MF_BYCOMMAND | (*a ? MF_UNCHECKED : MF_CHECKED));
     }
     int sp = settings_int("game", "GameSpeed", 100, 25, 400);
-    CheckMenuRadioItem(m, ID_SPEED + 75, ID_SPEED + 125, ID_SPEED + sp, MF_BYCOMMAND);
+    (void)sp;   /* (game speed: ini only now) */
 }
 
 int game_menu_command(int id)
 {
     if (id == ID_KEYS_WASD) { keys_set(keys_wasd); return 1; }
     if (id == ID_KEYS_DOS) { keys_set(keys_dos); return 1; }
+    if (id == ID_STATE_SAVE || id == ID_STATE_LOAD) { extern void state_request(int what); state_request(id == ID_STATE_SAVE ? 1 : 2); return 1; }
     if (id == ID_ALWAYSRUN) { settings_set_int("game", "AlwaysRun", !settings_int("game", "AlwaysRun", 0, 0, 1)); return 1; }
     if (id == ID_NET_JOIN) { net_ask_address(GetActiveWindow()); return 1; }
     if (id == ID_NET_LAN) { extern void net_reload(void); settings_set_str("net", "Connect", ""); net_reload(); return 1; }
     if (id == ID_MOVIELINES) { settings_set_int("game", "MovieLines", !settings_int("game", "MovieLines", 1, 0, 1)); return 1; }
+    if (id == ID_GPU) { settings_set_int("game", "GpuRender", !settings_int("game", "GpuRender", 1, 0, 1)); return 1; }
     if (id == ID_WIDEVIEW) { settings_set_int("game", "WideView", !settings_int("game", "WideView", 1, 0, 1)); return 1; }
     if (id == ID_SKIPINTRO) { settings_set_int("game", "SkipIntro", !settings_int("game", "SkipIntro", 0, 0, 1)); return 1; }
     if (id == ID_SPEED + 75 || id == ID_SPEED + 100 || id == ID_SPEED + 125) { settings_set_int("game", "GameSpeed", id - ID_SPEED); return 1; }
@@ -179,6 +178,7 @@ const char *game_default_ini(void)
            "; Mouse options (also in the game's Options panel): Mouse 1 = the mouse moves the player,\r\n"
            "; MouseSens 1-5 (1 = half, 2 = normal, 3 = double, 4 = triple, 5 = quadruple), MouseLook 1 = mouse up/down looks up/down\r\n"
            "Mouse=1\r\nMouseSens=2\r\nMouseLook=1\r\n"
+           "; GpuRender: 1 = the 3D scene drawn by the graphics card at screen resolution, 0 = the game's own software renderer (RenderScale)\r\nGpuRender=1\r\n"
            "; AlwaysRun: 0 = walk, hold Shift to run; 1 = run, hold Shift to walk (also in the Input menu)\r\nAlwaysRun=0\r\n"
            "\r\n[net]\r\n"
            "; Multiplayer (main menu): Connect = the host's address for a game over the internet\r\n"
@@ -190,3 +190,8 @@ const char *game_default_ini(void)
 
 /* MSCDEX 1505h: the volume label of the Alien Trilogy CD */
 const char *game_cd_label(void) { return "ALIEN_TRILOGY_PC"; }
+
+/* video.c: the short menu bar - Video: Fullscreen, Window size and the game's
+   items; Input: the game's items, Invert mouse Y; Help.  Everything else is in
+   trilogy_pc.ini */
+int game_simple_menu(void) { return 1; }

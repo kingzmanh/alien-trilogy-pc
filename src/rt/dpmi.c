@@ -370,3 +370,28 @@ void dpmi_restore(void *p)
     if (n) rt_log("exec: %d memory blocks of the child released\n", n);
     free(used);
 }
+
+/* save states (state.c): the selector table, DOS memory / heap tops and the
+   memory blocks - the game's memory refers to all of them */
+extern void st_io(FILE *f, int save, void *p, size_t n);
+void dpmi_state_io(FILE *f, int save)
+{
+    if (save) {
+        u32 hi = 0;
+        for (u32 i = 0; i < nblocks; i++) if (blocks[i].used && blocks[i].addr + blocks[i].size > hi) hi = blocks[i].addr + blocks[i].size;
+        rt_log("state: heap top %08x, dos top %08x, blocks %u up to %08x\n", heap_next, dos_next, nblocks, hi);
+    }
+    st_io(f, save, seltab, sizeof seltab);
+    st_io(f, save, &rm_active, sizeof rm_active);
+    st_io(f, save, &rm_es, sizeof rm_es);
+    st_io(f, save, &rm_ds, sizeof rm_ds);
+    st_io(f, save, &dos_next, sizeof dos_next);
+    st_io(f, save, &heap_next, sizeof heap_next);
+    st_io(f, save, &n_dosfree, sizeof n_dosfree);
+    st_io(f, save, &n_dpmifree, sizeof n_dpmifree);
+    st_io(f, save, blocks, sizeof blocks);
+    st_io(f, save, &nblocks, sizeof nblocks);
+    st_io(f, save, blk_free, sizeof blk_free);
+    st_io(f, save, &nfree, sizeof nfree);
+    st_io(f, save, rm_vec, sizeof rm_vec);
+}

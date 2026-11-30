@@ -85,6 +85,9 @@ static inline void VWR8(u32 a, u32 v)
 extern u32 rt_hr_n, rt_hr_k, rt_hr_rowtab;
 extern u32 rt_hr_w, rt_hr_on;   /* internal resolution: the frame's width at 1x (320, wider for widescreen) and whether the N x / wide frame is being drawn */
 u32 rt_nearz(u32 addr);       /* (src/game/hires.c) widescreen: the depth to project with, kept off the camera plane */
+u32 rt_face_type(u32 t);      /* (src/game/hires.c) test: count drawn face types (AT_FACELOG) */
+u32 rt_gpu_fill(void);        /* (src/game/hires.c) the GPU renderer is on */
+u32 rt_proj_pt(u32 xy);       /* (src/game/nearclip.c) subst 44ebde: record one projected point */
 u32 game_skip_key(void);      /* (src/game) a key that skips a timed screen is down */
 extern u32 rt_game_var[8];   /* free for the game (src/game) - e.g. a menu length in a substituted constant */
 static inline u32 VRD16(u32 a) { return VRD8(a) | (VRD8(a + 1) << 8); }

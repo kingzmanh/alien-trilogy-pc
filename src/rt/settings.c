@@ -31,16 +31,16 @@ static const char default_ini[] =
     "; Filter: 4 xBR (smooth edges, sharp), 0 nearest (blocky), 1 bilinear (soft), 2 bicubic (smooth), 3 sharp bilinear\r\n"
     "Filter=4\r\n"
     "; Sharpen: contrast-adaptive sharpening after upscaling, 0 off, 1 low, 2 medium, 3 high\r\n"
-    "Sharpen=1\r\n"
+    "Sharpen=3\r\n"
     "; FXAA: smooth jagged edges of the game's picture before upscaling, 0/1\r\n"
     "FXAA=0\r\n"
     "; Aspect: 0 4:3 like the original monitors, 1 stretch to the screen, 2 whole multiples (square pixels)\r\n"
     "Aspect=0\r\n"
-    "; RenderScale: the game's live 3D is rendered at this multiple of its own resolution (1 = original, up to 6)\r\n"
-    "RenderScale=4\r\n"
+    "; RenderScale: the software 3D (GPU renderer off) and the HUD at this multiple of the game's resolution (1 = original, up to 6)\r\n"
+    "RenderScale=1\r\n"
     "; Widescreen: 0 off, 1 zoom to the picture (removes black bars, never cuts or stretches),\r\n"
     ";             2 fill the screen (cuts some of the top and bottom, follows the action)\r\n"
-    "Widescreen=1\r\n"
+    "Widescreen=2\r\n"
 #if HAVE_HDTEXT
     "; HDText: 1 = the game's text redrawn in a smooth font at screen resolution\r\n"
     "HDText=1\r\n"
@@ -94,14 +94,14 @@ void settings_load(const char *exe_dir)
     }
     opt_fullscreen = ini_int("video", "Fullscreen", 1, 0, 1);
     opt_filter = ini_int("video", "Filter", 4, 0, 4);
-    opt_sharpen = ini_int("video", "Sharpen", 1, 0, 3);
+    opt_sharpen = ini_int("video", "Sharpen", 3, 0, 3);
     opt_fxaa = ini_int("video", "FXAA", 0, 0, 1);
     opt_aspect = ini_int("video", "Aspect", 0, 0, 2);
     opt_vsync = ini_int("video", "VSync", 1, 0, 1);
-    opt_scale = ini_int("video", "RenderScale", 4, 1, 6);
+    opt_scale = ini_int("video", "RenderScale", 1, 1, 6);
     opt_showfps = ini_int("video", "ShowFPS", 0, 0, 1);
     opt_fps_cap = ini_int("video", "FrameLimit", 0, 0, 200);
-    opt_widescreen = ini_int("video", "Widescreen", 1, 0, 2);
+    opt_widescreen = ini_int("video", "Widescreen", 2, 0, 2);
     opt_hdtext = ini_int("video", "HDText", 1, 0, 1);
     if (ini_int("video", "SettingsVersion", 1, 0, 99) < 2) {
         /* v2: xBR became the upscaler; FXAA before it only smears the edges

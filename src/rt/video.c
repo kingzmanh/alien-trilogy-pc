@@ -68,7 +68,7 @@ static IDirect3DTexture9 *up_tex;           /* upscaled picture at output size *
 static IDirect3DSurface9 *up_surf;
 static UINT src_w, src_h, up_w, up_h;
 static IDirect3DVertexShader9 *vs_blit;
-static IDirect3DPixelShader9 *ps_copy, *ps_bicubic, *ps_sharpbil, *ps_fxaa, *ps_sharpen, *ps_over, *ps_xbr;
+static IDirect3DPixelShader9 *ps_copya, *ps_copy, *ps_bicubic, *ps_sharpbil, *ps_fxaa, *ps_sharpen, *ps_over, *ps_xbr;
 static IDirect3DTexture9 *ov_tex;           /* high-res 3D layer (alpha = mask) */
 static UINT ov_w, ov_h;
 static IDirect3DVertexDeclaration9 *blit_decl;
@@ -98,6 +98,11 @@ static void *compile(const char *src, const char *profile, SIZE_T *n)
     ((ULONG(WINAPI *)(void *))code->vt[2])(code);
     return p;
 }
+
+/* (gpu3d.c) */
+void *video_compile(const char *src, const char *profile, SIZE_T *n) { return compile(src, profile, n); }
+static int gpu_compose;
+char video_shot_name[300];   /* (tests) save the next presented picture there */   /* this frame: the GPU scene (gpu3d.c) under the software picture */
 
 static const char *VS_BLIT =
     "float4 hp : register(c0);\n"
@@ -306,6 +311,7 @@ static int d3d_init(void)
     void *bc = compile(VS_BLIT, "vs_3_0", &n);
     if (bc) { IDirect3DDevice9_CreateVertexShader(dev, (const DWORD *)bc, &vs_blit); free(bc); }
     ps_copy = mk_ps(PS_COPY);
+    ps_copya = mk_ps("sampler2D s : register(s0);\nfloat4 main(float2 t : TEXCOORD0) : COLOR { return tex2D(s, t); }\n");
     ps_bicubic = mk_ps(PS_BICUBIC);
     ps_sharpbil = mk_ps(PS_SHARPBIL);
     ps_fxaa = mk_ps(PS_FXAA);
@@ -326,7 +332,7 @@ static int ensure_targets(UINT sw, UINT sh, UINT ow, UINT oh)
         if (src_tex) { IDirect3DTexture9_Release(src_tex); src_tex = NULL; }
         if (aa_surf) { IDirect3DSurface9_Release(aa_surf); aa_surf = NULL; }
         if (aa_tex) { IDirect3DTexture9_Release(aa_tex); aa_tex = NULL; }
-        if (FAILED(IDirect3DDevice9_CreateTexture(dev, sw, sh, 1, D3DUSAGE_DYNAMIC, D3DFMT_X8R8G8B8, D3DPOOL_DEFAULT, &src_tex, NULL))) return 0;
+        if (FAILED(IDirect3DDevice9_CreateTexture(dev, sw, sh, 1, D3DUSAGE_DYNAMIC, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, &src_tex, NULL))) return 0;
         if (SUCCEEDED(IDirect3DDevice9_CreateTexture(dev, sw, sh, 1, D3DUSAGE_RENDERTARGET, D3DFMT_X8R8G8B8, D3DPOOL_DEFAULT, &aa_tex, NULL)))
             IDirect3DTexture9_GetSurfaceLevel(aa_tex, 0, &aa_surf);
         src_w = sw; src_h = sh;
@@ -609,7 +615,7 @@ static void d3d_present(const u32 *pix, int w, int h, const u32 *ov, int ow, int
         IDirect3DDevice9_SetSamplerState(dev, 0, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
         IDirect3DTexture9 *cur = src_tex;
         D3DVIEWPORT9 vs = {0, 0, (DWORD)w, (DWORD)h, 0, 1};
-        if (opt_fxaa && ps_fxaa && aa_surf) {
+        if (opt_fxaa && ps_fxaa && aa_surf && !gpu_compose) {
             IDirect3DDevice9_SetRenderTarget(dev, 0, aa_surf);
             blit(cur, w, h, ps_fxaa, vs, 1);
             cur = aa_tex;
@@ -619,6 +625,22 @@ static void d3d_present(const u32 *pix, int w, int h, const u32 *ov, int ow, int
         D3DVIEWPORT9 vu = {0, 0, dw, dh, 0, 1};
         float vscale = (float)(dh / (h * (double)(g_v1 - g_v0)));
         bv0 = g_v0; bv1 = g_v1;
+        extern int gpu3d_draw(IDirect3DDevice9 *dev, UINT dw, UINT dh, float v0, float v1);
+        if (gpu_compose && ps_copya) {
+            IDirect3DDevice9_Clear(dev, 0, NULL, D3DCLEAR_TARGET, 0xff000000u, 1, 0);
+            D3DVIEWPORT9 vg = {0, 0, dw, dh, 0, 1};
+            IDirect3DDevice9_SetViewport(dev, &vg);
+            gpu3d_draw(dev, dw, dh, g_v0, g_v1);
+            IDirect3DDevice9_SetVertexShader(dev, vs_blit);
+            IDirect3DDevice9_SetVertexDeclaration(dev, blit_decl);
+            IDirect3DDevice9_SetSamplerState(dev, 0, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP);
+            IDirect3DDevice9_SetSamplerState(dev, 0, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
+            IDirect3DDevice9_SetRenderState(dev, D3DRS_ALPHABLENDENABLE, TRUE);
+            IDirect3DDevice9_SetRenderState(dev, D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
+            IDirect3DDevice9_SetRenderState(dev, D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
+            blit(cur, w, h, ps_copya, vu, 0);   /* the HUD and the rest, crisp, over the scene */
+            IDirect3DDevice9_SetRenderState(dev, D3DRS_ALPHABLENDENABLE, FALSE);
+        } else
         if (opt_filter == 4 && ps_xbr) {
             float k[4] = {(float)dw / w, vscale, 0, 0};
             IDirect3DDevice9_SetPixelShaderConstantF(dev, 2, k, 1);
@@ -672,7 +694,14 @@ static void d3d_present(const u32 *pix, int w, int h, const u32 *ov, int ow, int
     IDirect3DDevice9_EndScene(dev);
     IDirect3DSurface9_Release(bb);
     RECT sr = {0, 0, (LONG)cw, (LONG)ch};
-    IDirect3DDevice9_Present(dev, &sr, NULL, NULL, NULL);
+    {   LARGE_INTEGER t0, t1, q;
+        QueryPerformanceCounter(&t0);
+        IDirect3DDevice9_Present(dev, &sr, NULL, NULL, NULL);
+        QueryPerformanceCounter(&t1); QueryPerformanceFrequency(&q);
+        static double tp; static int np;
+        tp += (double)(t1.QuadPart - t0.QuadPart) * 1000.0 / q.QuadPart;
+        if (++np == 60) { if (getenv(ENV("GPULOG"))) rt_log("video: Present %.2f ms avg (gpu %d)", tp / np, gpu_compose); rt_log(getenv(ENV("GPULOG")) ? "\n" : ""); tp = 0; np = 0; }
+    }
 }
 
 /* ---------------- window / modes ---------------- */
@@ -815,6 +844,25 @@ static HMENU build_menu(void)
     AppendMenuW(sharp, MF_STRING, ID_SHARP + 1, L"Low");
     AppendMenuW(sharp, MF_STRING, ID_SHARP + 2, L"Medium");
     AppendMenuW(sharp, MF_STRING, ID_SHARP + 3, L"High");
+    extern int game_simple_menu(void) __attribute__((weak));
+    if (game_simple_menu && game_simple_menu()) {
+        /* the game wants a short menu bar: the picture options stay in the ini */
+        AppendMenuW(video, MF_STRING, ID_FULLSCREEN, L"&Fullscreen\tAlt+Enter");
+        for (int k = 1; k <= 3; k++) { wchar_t t[32]; swprintf(t, 32, L"%d x %d", 640 * k, 480 * k); AppendMenuW(winm, MF_STRING, ID_WIN + k, t); }
+        AppendMenuW(video, MF_POPUP, (UINT_PTR)winm, L"&Window size");
+        AppendMenuW(video, MF_SEPARATOR, 0, NULL);
+        extern void game_video_menu_build(void *video_menu) __attribute__((weak));
+        if (game_video_menu_build) game_video_menu_build(video);
+        game_menu_build(input);
+        AppendMenuW(input, MF_SEPARATOR, 0, NULL);
+        AppendMenuW(input, MF_STRING, ID_INVERTY, L"&Invert mouse Y");
+        AppendMenuW(help, MF_STRING, ID_CONTROLS, L"&Controls...");
+        AppendMenuW(help, MF_STRING, ID_ABOUT, L"&About...");
+        AppendMenuW(bar, MF_POPUP, (UINT_PTR)video, L"&Video");
+        AppendMenuW(bar, MF_POPUP, (UINT_PTR)input, L"&Input");
+        AppendMenuW(bar, MF_POPUP, (UINT_PTR)help, L"&Help");
+        return bar;
+    }
     if (hires3d_frame) AppendMenuW(video, MF_POPUP, (UINT_PTR)res, L"&Internal Resolution");
     AppendMenuW(video, MF_POPUP, (UINT_PTR)asp, L"&Aspect Ratio");
     AppendMenuW(wide, MF_STRING, ID_WIDE + 0, L"Off  (the whole 4:3 picture)");
@@ -1086,13 +1134,21 @@ void video_present(int force)
             const u16 *hp; int hw, hh;
             if (d3d_ok && hires_frame16 && video_bpp == 15 && hires_frame16(&hp, &hw, &hh)) {
                 if (rgb_hi_n < hw * hh) { free(rgb_hi); rgb_hi = malloc((size_t)hw * hh * 4); rgb_hi_n = hw * hh; }
+                extern int gpu3d_ready(void);
+                gpu_compose = gpu3d_ready();
                 for (int i = 0; i < hw * hh; i++) {
                     u32 c = hp[i], r = (c >> 10) & 31, g = (c >> 5) & 31, b = c & 31;
-                    rgb_hi[i] = 0xff000000u | (r << 3 | r >> 2) << 16 | (g << 3 | g >> 2) << 8 | (b << 3 | b >> 2);
+                    rgb_hi[i] = (gpu_compose && c == 0x8000u) ? 0 :   /* nothing drawn here: the GPU scene shows */
+                                0xff000000u | (r << 3 | r >> 2) << 16 | (g << 3 | g >> 2) << 8 | (b << 3 | b >> 2);
                 }
                 present_aspect = hw * 3 == hh * 4 ? 0 : (double)hw / hh;   /* a wider frame: its own shape */
+                if (gpu_compose && (getenv(ENV("GPULOG")) || video_shot_name[0])) {
+                    static int k;
+                    if (k++ % 100 == 0 || video_shot_name[0]) { int e = 0; for (int i = 0; i < hw * hh; i++) e += hp[i] == 0x8000u; rt_log("gpu3d: software layer %d of %d pixels empty, [0]=%04x [mid]=%04x\n", e, hw * hh, hp[0], hp[hw * hh / 2]); }
+                }
                 d3d_present(rgb_hi, hw, hh, NULL, 0, 0, NULL, 0, 0);
                 present_aspect = 0;
+                gpu_compose = 0;
                 shot_h = vh;
                 goto shots;
             }
@@ -1146,18 +1202,24 @@ void video_present(int force)
         } else if (d3d_ok) d3d_present(rgb, video_w, video_h, NULL, 0, 0, chars, nchars, cgen);
     }
 shots:
+    {   /* video_shot_name (tests, e.g. the game's view sweep): the next presented picture to that file */
+    }
     {   /* AO_SHOT=<ms>: save the game's screen to shots/ every <ms> (testing);
            AO_SHOTOUT=1 saves the final upscaled picture instead */
         static int shot_ms = -1;
         static u64 next_shot;
         static int shot_n;
         if (shot_ms < 0) { const char *e = getenv(ENV("SHOT")); shot_ms = e ? atoi(e) : 0; }
-        if (shot_ms > 0 && now >= next_shot) {
-            next_shot = now + shot_ms;
-            char fn[64];
-            CreateDirectoryA("shots", NULL);
-            snprintf(fn, sizeof fn, "shots/shot_%04d.bmp", shot_n++);
-            if (getenv(ENV("SHOTOUT")) && d3d_ok && up_tex) {
+        extern char video_shot_name[300];
+        if ((shot_ms > 0 && now >= next_shot) || video_shot_name[0]) {
+            char fn[300];
+            if (video_shot_name[0]) { extern int gpu3d_shown_tris(void); rt_log("shot %s: gpu tris %d compose %d\n", video_shot_name, gpu3d_shown_tris(), gpu_compose); snprintf(fn, sizeof fn, "%s", video_shot_name); video_shot_name[0] = 0; }
+            else {
+                next_shot = now + shot_ms;
+                CreateDirectoryA("shots", NULL);
+                snprintf(fn, sizeof fn, "shots/shot_%04d.bmp", shot_n++);
+            }
+            if ((getenv(ENV("SHOTOUT")) || strstr(fn, "sweep")) && d3d_ok && up_tex) {
                 /* render target -> system memory copy of the upscaled frame (before sharpening) or the back buffer */
                 IDirect3DSurface9 *bb = NULL, *sys = NULL;
                 D3DSURFACE_DESC dd;
@@ -1245,4 +1307,14 @@ void video_status_tick(void)
         status_until = 0;
         if (win) SDL_SetWindowTitle(win, GAME_TITLE);
     }
+}
+
+/* save states (state.c): the 4 MB frame buffer (the game draws parts of its
+   screen - HUD panels - into it only when they change) and which bank the
+   A0000h window holds */
+extern void st_io(FILE *f, int save, void *p, size_t n);
+void video_state_io(FILE *f, int save)
+{
+    st_io(f, save, MEM + VRAM_GUEST, VRAM_SIZE);
+    st_io(f, save, &video_bank_cur, sizeof video_bank_cur);
 }
