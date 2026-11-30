@@ -9,8 +9,8 @@ GAMEEXE RCDATA "../build/release/game.exe"
 /* version info: without it Windows Defender's machine-learning check may flag
    the setup as a trojan (false positive, seen on A Final Unity's first build) */
 VS_VERSION_INFO VERSIONINFO
-FILEVERSION 0,1,2,0
-PRODUCTVERSION 0,1,2,0
+FILEVERSION 0,1,3,0
+PRODUCTVERSION 0,1,3,0
 FILEFLAGSMASK 0x3fL
 FILEFLAGS 0x0L
 FILEOS VOS_NT_WINDOWS32
@@ -23,12 +23,12 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "PC Native fan port"
             VALUE "FileDescription", GAME_TITLE " PC Native - Setup"
-            VALUE "FileVersion", "0.1.2"
+            VALUE "FileVersion", "0.1.3"
             VALUE "InternalName", "setup"
             VALUE "LegalCopyright", "Port code: open source. Game: its owners."
             VALUE "OriginalFilename", "setup.exe"
             VALUE "ProductName", GAME_TITLE " PC Native"
-            VALUE "ProductVersion", "0.1.2"
+            VALUE "ProductVersion", "0.1.3"
         END
     END
     BLOCK "VarFileInfo"
