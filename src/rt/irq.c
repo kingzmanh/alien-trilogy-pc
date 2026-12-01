@@ -96,16 +96,17 @@ void input_pump(void)
     u64 now = SDL_GetTicks64();
     if (now == last) return;
     last = now;
-    {   /* AO_CLICK=x,y,ms[;x,y,ms...]: scripted left clicks for test runs */
+    {   /* AO_CLICK=x,y,ms[,b][;...]: scripted clicks for test runs (b: 1 left - default,
+           2 right, 4 middle; x < 0: the pointer stays where it is) */
         static char script[256];
         static int init, idx;
         if (!init) { const char *e = getenv(ENV("CLICK")); if (e) snprintf(script, sizeof script, "%s", e); init = 1; }
         const char *p = script;
         for (int k = 0; k < idx / 2 && p; k++) { p = strchr(p, ';'); if (p) p++; }
-        int cx, cy, cms;
-        if (p && *p && sscanf(p, "%d,%d,%d", &cx, &cy, &cms) == 3) {
-            if (!(idx & 1) && now >= (u64)cms) { mouse_x = cx; mouse_y = cy; mouse_buttons |= 1; mouse_press_time(1); { extern void mouse_button_event(int, int); mouse_button_event(1, 1); } idx++; rt_log("test: click %d,%d\n", cx, cy); }
-            else if ((idx & 1) && now >= (u64)cms + 300) { mouse_buttons &= ~1; { extern void mouse_button_event(int, int); mouse_button_event(1, 0); } idx++; }
+        int cx, cy, cms, cb = 1;
+        if (p && *p && sscanf(p, "%d,%d,%d,%d", &cx, &cy, &cms, &cb) >= 3) {
+            if (!(idx & 1) && now >= (u64)cms) { if (cx >= 0) { mouse_x = cx; mouse_y = cy; } mouse_buttons |= cb; mouse_press_time(cb); { extern void mouse_button_event(int, int); mouse_button_event(cb, 1); } idx++; rt_log("test: click %d,%d button %d\n", cx, cy, cb); }
+            else if ((idx & 1) && now >= (u64)cms + 300) { mouse_buttons &= ~cb; { extern void mouse_button_event(int, int); mouse_button_event(cb, 0); } idx++; }
         }
     }
     {   /* AO_KEYS=ms:sc:hold[;ms:sc:hold...]: scripted key presses (hex set-1

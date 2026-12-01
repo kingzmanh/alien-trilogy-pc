@@ -40,6 +40,13 @@ static Ent tab[TAB];
 static u32 gen = 1;
 static int off = -1;
 
+/* hires.c: a three-point packet (4498dc / 449dd0 - the cryo pods' dark glass
+   lids, 50% blend) is being drawn - it keeps the game's own near handling: a
+   lid crossing the camera is not drawn clipped (that spread the dark glass
+   over the whole view when the player walked into a pod).  The near rescue is
+   for the map's walls (pieces touching the camera). */
+int nc_obj;
+
 static int nc_off(void)
 {
     if (off < 0) off = getenv(ENV("NONEAR")) != NULL;
@@ -146,6 +153,17 @@ static int after_poly(int n, u32 pk)
     int behind = 0;
     for (int i = 0; i < n; i++) { corner(i, &X[i], &Y[i], &Z[i]); behind += Z[i] < NEAR; }
     if (behind == n) return 0;
+    if (behind && getenv(ENV("NCHLOG"))) {   /* AT_NCHLOG: the packets crossing the near plane (handler +4, flags +8) */
+        static int k;
+        extern u32 rt_cur_face_type;
+        if (k++ < 300) rt_log("nch pk %08x h %08x +8 %08x n %d behind %d type %u\n", pk, RD32(pk + 4), RD32(pk + 8), n, behind, rt_cur_face_type);
+    }
+    if (nc_obj && behind) {   /* object face across the near plane: as the game (no usable points; dropped or rejected) */
+        s32 h = (s32)RD32(0x800168);
+        s16 ofx = (s16)RD16(0x4ad614), ofy = (s16)RD16(0x4ad616);
+        for (int i = 0; i < n; i++) rec(proj(X[i], Z[i], h, ofx), proj(Y[i], Z[i], h, ofy), X[i], Y[i], Z[i], ofx, ofy, h);
+        return 0;
+    }
     s32 h = (s32)RD32(0x800168);
     s16 ofx = (s16)RD16(0x4ad614), ofy = (s16)RD16(0x4ad616);
     for (int i = 0; i < n; i++) {
@@ -243,14 +261,14 @@ u32 rt_proj_pt(u32 xy)
 }
 
 /* ---- the triangle being drawn ---- */
-static struct { int on, nv; s32 sx[4], sy[4]; const Ent *e[4]; } ctx;   /* nv: corners looked up (all found) */
+static struct { int on, nv, amb; s32 sx[4], sy[4]; const Ent *e[4]; } ctx;   /* nv: corners looked up (all found); amb: one was picked among several points */
 
 static int nmiss, namb, nrect, nall, npick;   /* (AT_DEPTHLOG; npick: corners chosen among several points) */
 
 /* 4473d0, before it scales: the triangle's points (800210.., 800220..) */
 void nearclip_vp_before(void)
 {
-    ctx.on = 0; ctx.nv = 0;
+    ctx.on = 0; ctx.nv = 0; ctx.amb = 0;
     if (nc_off()) return;
     int behind = 0, n;
     const Ent *cand[4][4];
@@ -260,10 +278,11 @@ void nearclip_vp_before(void)
         px[n] = (s32)RD32(0x800210 + n * 4); py[n] = (s32)RD32(0x800220 + n * 4);
         nc[n] = find_all(px[n], py[n], cand[n], 4);
         if (!nc[n]) break;
+        { static int nopick = -1; if (nopick < 0) nopick = getenv(ENV("NOPICK")) != NULL; if (nopick && nc[n] > 1) break; }   /* AT_NOPICK: the old rule (tests) */
     }
     if (n >= 3) {
         pick_corners(n, cand, nc, px, py, ctx.e);
-        for (int i = 0; i < n; i++) { behind += ctx.e[i]->Z < NEAR; if (nc[i] > 1) npick++; }
+        for (int i = 0; i < n; i++) { behind += ctx.e[i]->Z < NEAR; if (nc[i] > 1) { npick++; ctx.amb = 1; } }
     }
     if (n < 3) {   /* AT_DEPTHLOG: packets whose corners have no depth (sprites excepted), by reason */
         static int on = -1; static u64 t0;
@@ -290,7 +309,10 @@ void nearclip_vp_before(void)
     }
     ctx.nv = n;
     { static int on = -1; if (on < 0) on = getenv(ENV("DEPTHLOG")) != NULL; if (on) nall++; }
-    if (behind && behind < n) ctx.on = 1;
+    /* a picked corner gives the GPU renderer its depth only: a wrong pick here
+       redrew a polygon from the wrong 3D points (a dark beam across the view
+       from a door) - near clipping and the reject bypass need sure corners */
+    if (behind && behind < n && !nc_obj && !ctx.amb) ctx.on = 1;
 }
 
 /* ... after it scaled them: the values the rasterizer will see */
@@ -387,7 +409,7 @@ void nearclip_info(int *nv, int *behind)
    "thrown across the screen" reject must not drop */
 int nearclip_all_in_front(void)
 {
-    if (nc_off() || ctx.nv < 3) return 0;
+    if (nc_off() || ctx.nv < 3 || nc_obj || ctx.amb) return 0;   /* (three-point packets, picked corners: the game's own rejects) */
     for (int i = 0; i < ctx.nv; i++) if (ctx.e[i]->Z <= 0) return 0;
     return 1;
 }

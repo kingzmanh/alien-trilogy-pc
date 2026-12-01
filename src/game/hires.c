@@ -366,6 +366,14 @@ void N_hr_frame(void)
     since_gun = gun_drawn ? 0 : since_gun + 1;
     int play = since_gun < 3;   /* (no gun behind the Options panel, menus, briefings) */
     sweep_play = play;
+    {   /* AT_POSLOG=ms: the player's x, z (4b0a48 / 4b0a4c) and yaw (4b0a52) every ms in play */
+        static int ms = -1; static u64 next;
+        if (ms < 0) { const char *e = getenv(ENV("POSLOG")); ms = e ? atoi(e) : 0; }
+        if (ms > 0 && play && SDL_GetTicks64() >= next) {
+            next = SDL_GetTicks64() + (u64)ms;
+            rt_log("pos %llu: x %04x z %04x yaw %03x\n", (unsigned long long)SDL_GetTicks64(), RD16(0x4b0a48), RD16(0x4b0a4c), RD16(0x4b0a52) & 0xfff);
+        }
+    }
     u32 want = play ? wide_width() : 320;
     u32 w = 320 + 2 * geom_off;
     if (n != hr_frame_n || w != hr_frame_w) { hr_frame_n = n; hr_frame_w = w; hr_ready = 0; }
@@ -628,8 +636,11 @@ static void N_pk_4498dc_impl(void)
         if (k++ < 3) rt_log("pk %08x: %08x %08x %08x %08x %08x %08x 294 %u 29c %u 548 %u 54c %u 58c %08x\n", pk, RD32(pk + 8), RD32(pk + 12), RD32(pk + 16),
                             RD32(pk + 20), RD32(pk + 24), RD32(pk + 28), RD32(0x800294), RD32(0x80029c), RD32(0x4ad548), RD32(0x4ad54c), RD32(0x4ad58c));
     }
+    extern int nc_obj;
+    nc_obj++;   /* the game's own near handling (nearclip.c) */
     if (RD8(cpu.r[R_EAX] + 0x0b)) raw_g3("N_pk_4498dc");
     else rt_wrap_orig("N_pk_4498dc", NULL)();
+    nc_obj--;
 }
 static void N_pk_449dd0_impl(void)
 {
@@ -640,8 +651,11 @@ static void N_pk_449dd0_impl(void)
             rt_log("g3 %08x c %08x: %d,%d %d,%d %d,%d %d,%d\n", pk, RD32(pk + 8), (s16)RD16(pk + 0xc), (s16)RD16(pk + 0xe), (s16)RD16(pk + 0x10), (s16)RD16(pk + 0x12),
                    (s16)RD16(pk + 0x14), (s16)RD16(pk + 0x16), (s16)RD16(pk + 0x18), (s16)RD16(pk + 0x1a));
     }
+    extern int nc_obj;
+    nc_obj++;   /* the game's own near handling (nearclip.c): the cryo pods' dark glass lids */
     if (RD8(cpu.r[R_EAX] + 0x0b)) raw_g3("N_pk_449dd0");
     else rt_wrap_orig("N_pk_449dd0", NULL)();
+    nc_obj--;
 }
 
 /* 44c904: TILE (solid rectangle x,y,w,h at +0c, colour word at +08) on the
@@ -1309,8 +1323,10 @@ void N_pk_sprite2(void) { probed(N_pk_sprite2_impl, "sprite2"); }
    AT_FACELOG=1: per frame, how many faces of the blended types (8 + n: drawn
    50 % see-through, 44b5cc) were drawn */
 static u32 face_count[0x24];
+u32 rt_cur_face_type;   /* the face being built (nearclip.c) */
 u32 rt_face_type(u32 t)
 {
+    rt_cur_face_type = t;
     if (t < 0x24) face_count[t]++;
     return 0;
 }
