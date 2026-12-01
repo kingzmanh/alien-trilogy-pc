@@ -366,6 +366,65 @@ void N_hr_frame(void)
     since_gun = gun_drawn ? 0 : since_gun + 1;
     int play = since_gun < 3;   /* (no gun behind the Options panel, menus, briefings) */
     sweep_play = play;
+    {   /* AT_OBJPOOL=ms: once in play, the level's object pool ([647c2c], 28h each: +0 x, +2 y, +4 z,
+           +14 cell, +18 kind, +19 flags (bit 0: destroyed / no damage), +1a health, +1c contents) */
+        static int at = -1;
+        if (at < 0) { const char *e = getenv(ENV("OBJPOOL")); at = e ? atoi(e) : 0; }
+        if (at > 0 && play && SDL_GetTicks64() >= (u64)at) {
+            at = 0;
+            {   /* the map cells too: objpool_cells.bin (cell grid [4b0c68], width [4b0c58] / height [4b0c5a],
+                   16 bytes each; x / z offsets [4b0c5c] / [4b0c5e]) */
+                u32 cb = RD32(0x4b0c68), cw = RD16(0x4b0c58), ch = RD16(0x4b0c5a);
+                rt_log("cells %08x %u x %u off %d %d\n", cb, cw, ch, (s16)RD16(0x4b0c5c), (s16)RD16(0x4b0c5e));
+                FILE *cf = cb && cw * ch < 65536 ? fopen("objpool_cells.bin", "wb") : NULL;
+                if (cf) { fwrite(MEM + cb, 16, (size_t)cw * ch, cf); fclose(cf); }
+            }
+            {   /* hidden items (what objects / enemies release): [648174], 8 bytes each, count [648180] */
+                u32 hb = RD32(0x648174), hn = RD16(0x648180);
+                rt_log("hidden %08x count %u\n", hb, hn);
+                for (u32 i = 0; hb && i < hn && i < 256; i++)
+                    rt_log("hid %3u: %02x %02x %02x %02x %02x %02x %02x %02x\n", i, RD8(hb + i * 8), RD8(hb + i * 8 + 1), RD8(hb + i * 8 + 2), RD8(hb + i * 8 + 3),
+                           RD8(hb + i * 8 + 4), RD8(hb + i * 8 + 5), RD8(hb + i * 8 + 6), RD8(hb + i * 8 + 7));
+            }
+            {   /* level logic: [64834c], 4 bytes each (op, next, args), count [648350]; op 2 = release a hidden item */
+                u32 cb2 = RD32(0x64834c), cn = RD16(0x648350);
+                rt_log("logic %08x count %u\n", cb2, cn);
+                for (u32 i = 0; cb2 && i < cn && i < 512; i++)
+                    rt_log("cmd %3u: op %u next %3u args %02x %02x\n", i, RD8(cb2 + i * 4), RD8(cb2 + i * 4 + 1), RD8(cb2 + i * 4 + 2), RD8(cb2 + i * 4 + 3));
+            }
+            for (u32 e = RD32(0x647a10), k = 0; e && k < 300; e = RD32(e + 0xc8), k++)   /* enemies: list [647a10], next +c8 */
+                rt_log("nme %3u %08x: x %6d y %6d z %6d box %d %d %d st %02x 6c %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x type %08x\n", k, e, (s16)RD16(e), (s16)RD16(e + 2), (s16)RD16(e + 4),
+                       (s16)RD16(e + 8), (s16)RD16(e + 0xa), (s16)RD16(e + 0xc), RD8(e + 0x6f), RD8(e + 0x6c), RD8(e + 0x6d), RD8(e + 0x6e), RD8(e + 0x70), RD8(e + 0x71), RD8(e + 0x72),
+                       RD8(e + 0x73), RD8(e + 0x74), RD8(e + 0x75), RD8(e + 0x76), RD32(e + 0x78));
+            u32 base = RD32(0x647c2c);
+            for (u32 i = 0; i < 256 && base; i++) {
+                u32 p = base + i * 0x28;
+                u8 kind = RD8(p + 0x18);
+                if (kind < 0x14 || kind > 0x25) continue;
+                rt_log("obj %3u: kind %2u flags %02x health %5d x %6d y %6d z %6d c %02x %02x +20 %02x %02x %04x %04x %04x\n", i, kind, RD8(p + 0x19), (s16)RD16(p + 0x1a),
+                       (s16)RD16(p), (s16)RD16(p + 2), (s16)RD16(p + 4), RD8(p + 0x1c), RD8(p + 0x1d), RD8(p + 0x20), RD8(p + 0x21), RD16(p + 0x22), RD16(p + 0x24), RD16(p + 0x26));
+            }
+        }
+    }
+    {   /* AT_TELEPORT=ms,x,z,yaw (hex x, z, yaw; tests): once in play, put the player there.
+           AT_NMEWATCH=i: log enemy i of the list ([647a10]) every 250 ms (position, state bytes) */
+        static int at = -1, wi = -2; static s32 tx, tz, tyaw; static u64 next;
+        if (at < 0) { const char *e = getenv(ENV("TELEPORT")); at = 0; if (e) { char *p; at = (int)strtol(e, &p, 10); tx = tz = tyaw = 0; if (*p == ',') tx = (s32)strtol(p + 1, &p, 16); if (*p == ',') tz = (s32)strtol(p + 1, &p, 16); if (*p == ',') tyaw = (s32)strtol(p + 1, &p, 16); } }
+        if (at > 0 && play && SDL_GetTicks64() >= (u64)at) { at = 0; WR16(0x4b0a48, (u16)tx); WR16(0x4b0a4c, (u16)tz); WR16(0x4b0a52, (u16)tyaw); rt_log("teleport %x %x yaw %x\n", tx, tz, tyaw); }
+        {   /* AT_POKEOR=ms,addr,mask (hex addr / mask): once in play, OR a byte (e.g. 4b0ab4 80 = the Auto mapper) */
+            static int pat = -1; static u32 pa, pm;
+            if (pat < 0) { const char *e = getenv(ENV("POKEOR")); pat = 0; if (e) { char *p; pat = (int)strtol(e, &p, 10); if (*p == ',') pa = (u32)strtoul(p + 1, &p, 16); if (*p == ',') pm = (u32)strtoul(p + 1, &p, 16); } }
+            if (pat > 0 && play && SDL_GetTicks64() >= (u64)pat) { pat = 0; WR8(pa, RD8(pa) | (u8)pm); rt_log("poke %x |= %x\n", pa, pm); }
+        }
+        if (wi == -2) { const char *e = getenv(ENV("NMEWATCH")); wi = e ? atoi(e) : -1; }
+        if (wi >= 0 && play && SDL_GetTicks64() >= next) {
+            next = SDL_GetTicks64() + 250;
+            u32 e = RD32(0x647a10);
+            for (int k = 0; e && k < wi; k++) e = RD32(e + 0xc8);
+            if (e) rt_log("watch %llu: x %d y %d z %d 6f %02x 73 %02x 6c %02x 6d %02x 6e %02x 70 %02x 72 %02x 76 %02x 4e %04x 50 %04x 58 %04x\n", (unsigned long long)SDL_GetTicks64(), (s16)RD16(e), (s16)RD16(e + 2), (s16)RD16(e + 4),
+                          RD8(e + 0x6f), RD8(e + 0x73), RD8(e + 0x6c), RD8(e + 0x6d), RD8(e + 0x6e), RD8(e + 0x70), RD8(e + 0x72), RD8(e + 0x76), RD16(e + 0x4e), RD16(e + 0x50), RD16(e + 0x58));
+        }
+    }
     {   /* AT_POSLOG=ms: the player's x, z (4b0a48 / 4b0a4c) and yaw (4b0a52) every ms in play */
         static int ms = -1; static u64 next;
         if (ms < 0) { const char *e = getenv(ENV("POSLOG")); ms = e ? atoi(e) : 0; }
@@ -1388,6 +1447,23 @@ int gpu_on(void)
 }
 
 u32 rt_gpu_fill(void) { return (u32)gpu_frame; }
+
+/* tools/subst_trilogy.txt 443131: the automap builder (443070) marks a cell
+   red when it holds an object (kind at cell +0c >= 14h) - also the scenery
+   the game loads as "no damage" (flag bit 0, e.g. level 4's nine empty
+   lockers of kinds 24 / 26 / 32), which can never be opened.  [game]
+   FixAutomap=1 (default): such a cell is drawn as plain floor (the compare
+   gets ffh: "not an object").  0 = the original map. */
+u32 rt_automap_kind(u32 cell)
+{
+    static int on = -1;
+    if (on < 0) on = settings_int("game", "FixAutomap", 1, 0, 1);
+    if (!on) return 0x14;
+    u32 kind = RD8(cell + 0xc), pool = RD32(0x647c2c);
+    if (!pool || kind < 0x14 || kind == 0xff) return 0x14;
+    u32 obj = pool + RD8(cell + 4) * 0x28u;
+    return RD8(obj + 0x18) == kind && (RD8(obj + 0x19) & 1) ? 0xffu : 0x14u;
+}
 
 static u32 c15(u32 c) { u32 r = (c >> 10) & 31, g = (c >> 5) & 31, b = c & 31; return 0xff000000u | (r << 3 | r >> 2) << 16 | (g << 3 | g >> 2) << 8 | (b << 3 | b >> 2); }
 

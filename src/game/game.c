@@ -180,6 +180,7 @@ const char *game_default_ini(void)
            "Mouse=1\r\nMouseSens=2\r\nMouseLook=1\r\n"
            "; GpuRender: 1 = the 3D scene drawn by the graphics card at screen resolution, 0 = the game's own software renderer (RenderScale)\r\nGpuRender=1\r\n"
            "; AlwaysRun: 0 = walk, hold Shift to run; 1 = run, hold Shift to walk (also in the Input menu)\r\nAlwaysRun=0\r\n"
+           "; FixAutomap: 1 = the automap marks only objects that can be destroyed (the original also marked some empty scenery lockers that never open); 0 = the original map\r\nFixAutomap=1\r\n"
            "\r\n[net]\r\n"
            "; Multiplayer (main menu): Connect = the host's address for a game over the internet\r\n"
            "; (IP or name[:port]; empty = LAN, games are found by themselves). Port = UDP port (the host forwards it)\r\n"

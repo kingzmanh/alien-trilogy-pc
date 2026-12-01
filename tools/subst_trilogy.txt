@@ -172,3 +172,5 @@
 # GPU renderer (src/game/hires.c gpu_on): the game's frame clear (45e769) fills the N x frame with the "empty" marker 8000h
 # - the GPU scene shows where the software picture draws nothing
 45e76a 0 (rt_hr_on && rt_gpu_fill() ? 0x80008000u : 0u)
+# automap (src/game/hires.c rt_automap_kind): unbreakable scenery objects get no red mark (FixAutomap)
+443131 14 (rt_automap_kind(edx))
